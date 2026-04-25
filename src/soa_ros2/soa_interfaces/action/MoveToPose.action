@@ -1,0 +1,10 @@
+# Goal: target end-effector pose
+geometry_msgs/Pose target_pose
+string frame_id           # reference frame (default: base_link; empty also means base_link)
+---
+# Result
+bool success
+string message
+---
+# Feedback
+float64 distance_to_goal  # Euclidean distance (m) from current EE position to target

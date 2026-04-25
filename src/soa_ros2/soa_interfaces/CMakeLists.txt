@@ -19,6 +19,7 @@ find_package(sensor_msgs REQUIRED)
 rosidl_generate_interfaces(${PROJECT_NAME}
   "action/Gripper.action"
   "action/MoveToJointStates.action"
+  "action/MoveToPose.action"
   "srv/SwitchController.srv"
   "srv/SavePose.srv"
   "srv/SaveJointStates.srv"

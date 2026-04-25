@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>shooter_pose_estimation</name>
+  <version>0.0.0</version>
+  <description>
+    Estimates 3D poses of detected shooter bottles using YOLO detections and
+    RealSense depth data. Transforms detections to the robot base_link frame
+    and publishes an approach pose offset half an inch in the Y direction.
+  </description>
+  <maintainer email="aechen@uw.edu">ubuntu</maintainer>
+  <license>Apache-2.0</license>
+
+  <depend>rclpy</depend>
+  <depend>geometry_msgs</depend>
+  <depend>std_srvs</depend>
+  <depend>tf2_ros</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>yolo_msgs</depend>
+  <depend>soa_interfaces</depend>
+
+  <test_depend>ament_copyright</test_depend>
+  <test_depend>ament_flake8</test_depend>
+  <test_depend>ament_pep257</test_depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

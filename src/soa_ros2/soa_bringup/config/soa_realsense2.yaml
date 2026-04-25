@@ -117,8 +117,8 @@
     enable_color: true                              # enable color stream
     enable_depth: true                              # enable depth stream
     align_depth.enable: true                        # align depth to color
-    rgb_camera.color_profile: "640,480,30"          # color stream profile
-    depth_module.depth_profile: "640,480,30"        # depth stream profile
+    rgb_camera.color_profile: "1280,720,30"         # color stream profile
+    depth_module.depth_profile: "1280,720,30"       # depth stream profile
 
 # Follower wrist camera (if using RealSense instead of USB)
 /follower/wrist_cam:
@@ -178,5 +178,5 @@
     enable_color: true
     enable_depth: true
     align_depth.enable: true
-    rgb_camera.color_profile: "640,480,30"
-    depth_module.depth_profile: "640,480,30"
+    rgb_camera.color_profile: "1280,720,30"
+    depth_module.depth_profile: "1280,720,30"

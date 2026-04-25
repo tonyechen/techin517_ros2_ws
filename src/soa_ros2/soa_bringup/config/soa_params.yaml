@@ -7,11 +7,11 @@
 /**:
   ros__parameters:
     follower:
-      id: "soa-follower2"
+      id: "gix-follower4"
       usb_port: "/dev/ttyACM3"
       calibration_dir: "/home/ubuntu/techin517/huggingface/lerobot/calibration/robots/so101_follower"
 
     leader:
-      id: "soa-leader2"
-      usb_port: "/dev/ttyACM1"
+      id: "gix-leader4"
+      usb_port: "/dev/ttyACM2"
       calibration_dir: "/home/ubuntu/techin517/huggingface/lerobot/calibration/teleoperators/so101_leader"
