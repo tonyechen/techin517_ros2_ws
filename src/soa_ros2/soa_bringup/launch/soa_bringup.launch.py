@@ -269,6 +269,28 @@ def launch_setup(context, *args, **kwargs):
         )
         all_actions.append(rviz)
 
+    # --- Static TFs ---
+    # Hand-eye calibration: pose of the overhead Realsense in the follower base
+    # frame. We publish to the camera URDF root (cam_link) — the Realsense driver
+    # already owns the cam_link -> color_frame -> color_optical_frame chain, so
+    # publishing to color_optical_frame directly creates a duplicate-parent conflict.
+    # Values are composed from the hand_eye_calibration result (base -> color
+    # optical) with the Realsense's internal color_optical -> cam_link offset.
+    if cameras == 'true' and use_sim == 'false':
+        overhead_cam_calibration_tf = Node(
+            package='tf2_ros',
+            executable='static_transform_publisher',
+            name='overhead_cam_calibration_tf',
+            arguments=[
+                '0.044184', '0.168245', '0.332111',
+                '-0.004642', '0.363628', '0.009791', '0.931481',
+                'follower/base_link',
+                'overhead_camoverhead_cam_overhead_cam_link',
+            ],
+            output='screen',
+        )
+        all_actions.append(overhead_cam_calibration_tf)
+
     # --- Cameras ---
     if cameras == 'true' and use_sim == 'false':
         cameras_launch = IncludeLaunchDescription(

@@ -27,8 +27,13 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 
+import os
+import csv
+
 # TODO: import the standard JointState message type
+from sensor_msgs.msg import JointState
 # TODO: import the SaveJointStates service from soa_interfaces
+from soa_interfaces.srv import SaveJointStates
 
 
 class SaveJointStatesNode(Node):
@@ -44,16 +49,30 @@ class SaveJointStatesNode(Node):
             #       make sure to use the correct namespace
             #       write a function to save the latest joint states from message to self._latest_js
             #       use the callback group defined above
+            JointState,
+            '/follower/joint_states',
+            self._joint_state_callback,
+            10,
+            callback_group=self._cb_group
         )
 
         self.create_service(
             # TODO: define the save_joint_states service
+            
             #       make sure to use the correct namespace
             #       use the save_joint_states function defined below
             #       use the callback group defined above
+            SaveJointStates,
+            '/follower/save_joint_states',
+            self._handle_save_joint_states,
+            callback_group=self._cb_group
         )
 
         self.get_logger().info('SaveJointStates service ready.')
+
+    def _joint_state_callback(self, msg):
+        """Callback to save the latest joint states."""
+        self._latest_js = msg
 
     def _handle_save_joint_states(self, req, res):
         """Handle the /follower/save_joint_states service request.
@@ -79,16 +98,24 @@ class SaveJointStatesNode(Node):
             #       use the ros logger to print an informative message
             #       set the result (res) to false
             #       return the result
+            self.get_logger().warn('No joint states received yet')
+            res.success = False
+            return res
 
         # TODO: set res.joint_states equal to the latest joint states
         #       set res.success to true
+        res.joint_states = self._latest_js
+        res.success = True
 
         if req.csv_path:
             try:
                 # TODO: use the function below to save the joint states to a csv
+                self._append_to_csv(req.csv_path, self._latest_js)
             except OSError as e:
                 # TODO: if there is an error, use the ros logger to log an error
                 #       set res.success to false
+                self.get_logger().error(f'Failed to save joint states to {req.csv_path}: {e}')
+                res.success = False
 
         return res
 
@@ -119,6 +146,13 @@ class SaveJointStatesNode(Node):
         #           write a header line of the joint names
         #       write a row of joint values corresponding to the header joint names
         #       log the successful write using the ros logger
+        file_exists = os.path.exists(path)
+        with open(path, 'a', newline='') as csvfile:
+            writer = csv.writer(csvfile)
+            if not file_exists:
+                writer.writerow(js.name)
+            writer.writerow(js.position)
+        self.get_logger().info(f'Joint states saved to {path}')
 
 
 def main(args=None):

@@ -29,8 +29,8 @@ from soa_functions import soa_robot
 _JOINT_LIMITS = {
     'shoulder_pan':  (-2.04786, 2.04786),
     'shoulder_lift': (-1.89089, 1.89089),
-    'elbow_flex':    (-1.69021, 1.69021),
-    'wrist_flex':    (-1.78913, 1.78913),
+    'elbow_flex':    (-1.89021, 1.89021),
+    'wrist_flex':    (-1.88913, 1.88913),
     'wrist_roll':    (-2.99306, 2.99306),
 }
 
@@ -79,10 +79,11 @@ class MoveToJointStatesServer(Node):
 
         # Create action server
         self._action_server = ActionServer(
-            # TODO: create the action server
-            #       use the MoveToJointStates action defined in soa_interfaces
-            #       use the self._execute_callback function defined below
-            #       use the self._cb_group defined above
+            self,
+            MoveToJointStates,
+            'move_to_joint_states',
+            self._execute_callback,
+            callback_group=self._cb_group,
         )
 
         self.get_logger().info('MoveToJointStates action server ready')
@@ -110,28 +111,32 @@ class MoveToJointStatesServer(Node):
 
         # --- Validation: length ---
         if len(joint_positions) != len(joint_names):
-            # TODO: handle the case if there are the wrong number of joint positions or names
-            #       use the goal_handle to abort the action
-            #       set the result success field to false
-            #       set the result message to something informative
-            #       log a warning with the ros logger
-            #       return the result
+            goal_handle.abort()
+            result.success = False
+            result.message = (
+                f'Mismatched joint_positions ({len(joint_positions)}) and '
+                f'joint_names ({len(joint_names)}) lengths'
+            )
+            self.get_logger().warn(result.message)
+            return result
 
         # --- Validation: joint limits ---
         for name, pos in zip(joint_names, joint_positions):
             if name not in _JOINT_LIMITS:
-                # TODO: handle the case of using the wrong joint name
-                #       abort the action
-                #       set the result success and message fields
-                #       log a warning
-                #       return the result
+                goal_handle.abort()
+                result.success = False
+                result.message = f'Unknown joint name: {name}'
+                self.get_logger().warn(result.message)
+                return result
             lo, hi = _JOINT_LIMITS[name]
             if not (lo <= pos <= hi):
-                # TODO: handle the case of joints out of bounds
-                #       abort the action
-                #       set the result success and message fields
-                #       log a warning
-                #       return the result
+                goal_handle.abort()
+                result.success = False
+                result.message = (
+                    f'Joint {name} position {pos:.4f} out of bounds [{lo:.4f}, {hi:.4f}]'
+                )
+                self.get_logger().warn(result.message)
+                return result
 
         self.get_logger().info(
             f'Target joints: {joint_names}, positions: {joint_positions}'

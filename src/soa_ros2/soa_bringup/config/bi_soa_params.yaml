@@ -5,21 +5,21 @@
 /**:
   ros__parameters:
     left_follower:
-      id: "soa-follower1"
-      usb_port: "/dev/ttyACM2"
+      id: "gix-follower3"
+      usb_port: "/dev/ttyACM1"
       calibration_dir: "/home/ubuntu/techin517/huggingface/lerobot/calibration/robots/so101_follower"
 
     right_follower:
-      id: "soa-follower2"
+      id: "gix-follower4"
       usb_port: "/dev/ttyACM3"
       calibration_dir: "/home/ubuntu/techin517/huggingface/lerobot/calibration/robots/so101_follower"
 
     left_leader:
-      id: "soa-leader1"
+      id: "gix-leader3"
       usb_port: "/dev/ttyACM0"
       calibration_dir: "/home/ubuntu/techin517/huggingface/lerobot/calibration/teleoperators/so101_leader"
 
     right_leader:
-      id: "soa-leader2"
-      usb_port: "/dev/ttyACM1"
+      id: "gix-leader4"
+      usb_port: "/dev/ttyACM2"
       calibration_dir: "/home/ubuntu/techin517/huggingface/lerobot/calibration/teleoperators/so101_leader"
