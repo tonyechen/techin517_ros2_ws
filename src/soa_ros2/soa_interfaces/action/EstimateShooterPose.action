@@ -1,0 +1,13 @@
+# Goal: name of the drink/shooter to locate via YOLO 3D
+# Valid names: coke, gin, ginger_beer, orange_juice, tequila, tonic_water, vodka, whiskey
+string shooter_name
+---
+# Result
+bool success
+string message
+geometry_msgs/Pose pose       # 3D pose of detected bottle center (bbox3d.center)
+string frame_id               # reference frame of the pose (bbox3d.frame_id)
+float64 confidence            # YOLO detection score [0, 1]
+---
+# Feedback
+int32 frames_observed         # number of detections collected so far
