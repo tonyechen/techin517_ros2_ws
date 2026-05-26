@@ -21,6 +21,22 @@ controller_manager:
     joint_state_broadcaster:
       type: joint_state_broadcaster/JointStateBroadcaster
 
+    # Forward command controllers (for Rosetta policy execution). Declared here
+    # so the controller_manager knows them at startup; bi_soa_moveit_bringup
+    # does not spawn them — a consumer (e.g. drunky_ros) spawns them --inactive
+    # and switches to them when handing the arm to a policy.
+    left_arm_fwd_controller:
+      type: forward_command_controller/ForwardCommandController
+
+    right_arm_fwd_controller:
+      type: forward_command_controller/ForwardCommandController
+
+    left_gripper_fwd_controller:
+      type: forward_command_controller/ForwardCommandController
+
+    right_gripper_fwd_controller:
+      type: forward_command_controller/ForwardCommandController
+
 left_arm_controller:
   ros__parameters:
     joints:
@@ -58,3 +74,35 @@ right_gripper_controller:
   ros__parameters:
     joint: right_gripper
     allow_stalling: true
+
+left_arm_fwd_controller:
+  ros__parameters:
+    joints:
+      - left_shoulder_pan
+      - left_shoulder_lift
+      - left_elbow_flex
+      - left_wrist_flex
+      - left_wrist_roll
+    interface_name: position
+
+right_arm_fwd_controller:
+  ros__parameters:
+    joints:
+      - right_shoulder_pan
+      - right_shoulder_lift
+      - right_elbow_flex
+      - right_wrist_flex
+      - right_wrist_roll
+    interface_name: position
+
+left_gripper_fwd_controller:
+  ros__parameters:
+    joints:
+      - left_gripper
+    interface_name: position
+
+right_gripper_fwd_controller:
+  ros__parameters:
+    joints:
+      - right_gripper
+    interface_name: position

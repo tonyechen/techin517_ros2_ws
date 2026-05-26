@@ -1,6 +1,7 @@
 # Goal: target joint positions for the arm
 float64[] joint_positions
-string[] joint_names   # if empty, defaults to all 5 arm joints in order
+string[] joint_names   # if empty, defaults to all 5 arm joints in order (prefixed by arm)
+string arm             # which arm: 'left', 'right', or '' for the single-arm config
 ---
 # Result
 bool success

@@ -59,8 +59,11 @@ class GoToJointStates(Node):
         super().__init__('go_to_joint_states')
 
         self.declare_parameter('csv_path', DEFAULT_CSV_PATH)
+        # Which arm to drive: 'left', 'right', or '' for the single-arm config.
+        self.declare_parameter('arm', '')
+        self._arm = self.get_parameter('arm').get_parameter_value().string_value
 
-        self._joint_client = ActionClient(self, MoveToJointStates, 'move_to_joint_states') # TODO: create the action client for the MoveToJointStates action 
+        self._joint_client = ActionClient(self, MoveToJointStates, 'move_to_joint_states') # TODO: create the action client for the MoveToJointStates action
         self._gripper_client = ActionClient(self, Gripper, 'gripper') # TODO: creat the action client for the Gripper action
 
     def send_joint_goal(self, joint_positions: list, joint_names: list, label: str = '') -> bool:
@@ -68,6 +71,7 @@ class GoToJointStates(Node):
         goal = MoveToJointStates.Goal() # TODO: create the goal for the move to joint states action
         goal.joint_positions = joint_positions
         goal.joint_names = joint_names
+        goal.arm = self._arm
 
         self.get_logger().info(
             f'Sending joint goal ({label}): '
@@ -145,9 +149,12 @@ class GoToJointStates(Node):
         for i, row in enumerate(rows):
             self.get_logger().info(f'--- Row {i + 1}/{len(rows)} ---')
 
-            # Move arm to joint configuration
+            # Move arm to joint configuration. CSV columns are unprefixed;
+            # the goal's joint names are prefixed to match the selected arm.
             positions = [float(row[j]) for j in ARM_JOINTS]
-            success = self.send_joint_goal(positions, ARM_JOINTS, label=f'row {i}')
+            prefix = f'{self._arm}_' if self._arm else ''
+            joint_names = [prefix + j for j in ARM_JOINTS]
+            success = self.send_joint_goal(positions, joint_names, label=f'row {i}')
             if not success:
                 self.get_logger().error(f'Arm goal failed at row {i}. Aborting.')
                 return

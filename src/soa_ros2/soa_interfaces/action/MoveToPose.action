@@ -1,6 +1,7 @@
 # Goal: target end-effector pose
 geometry_msgs/Pose target_pose
 string frame_id           # reference frame (default: base_link; empty also means base_link)
+string arm                # which arm: 'left', 'right', or '' for the single-arm config
 ---
 # Result
 bool success

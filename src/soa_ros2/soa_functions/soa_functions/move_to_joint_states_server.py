@@ -49,33 +49,27 @@ class MoveToJointStatesServer(Node):
         # Callback group for pymoveit2 (must be reentrant)
         self._cb_group = ReentrantCallbackGroup()
 
-        # Initialize MoveIt2 interface
-        self._moveit2 = MoveIt2(
-            node=self,
-            joint_names=soa_robot.joint_names(),
-            base_link_name=soa_robot.base_link_name(),
-            end_effector_name=soa_robot.end_effector_name(),
-            group_name=soa_robot.MOVE_GROUP_ARM,
-            callback_group=self._cb_group,
-        )
-
-        # Apply velocity/acceleration scaling
-        self._moveit2.max_velocity = (
+        # Cache motion/planning settings; applied to each per-arm MoveIt2
+        # interface as it is lazily built.
+        self._max_velocity = (
             self.get_parameter('max_velocity').get_parameter_value().double_value
         )
-        self._moveit2.max_acceleration = (
+        self._max_acceleration = (
             self.get_parameter('max_acceleration').get_parameter_value().double_value
         )
-
-        # Increase planning budget
-        self._moveit2.num_planning_attempts = (
+        self._num_planning_attempts = (
             self.get_parameter('num_planning_attempts')
             .get_parameter_value().integer_value
         )
-        self._moveit2.allowed_planning_time = (
+        self._default_planning_time = (
             self.get_parameter('allowed_planning_time')
             .get_parameter_value().double_value
         )
+
+        # One MoveIt2 interface per arm, built on first use so we never
+        # construct a planning group the running move_group lacks.
+        # Keys: '' (single-arm), 'left', 'right'.
+        self._moveit2_by_arm = {}
 
         # Create action server
         self._action_server = ActionServer(
@@ -88,26 +82,73 @@ class MoveToJointStatesServer(Node):
 
         self.get_logger().info('MoveToJointStates action server ready')
 
-    def _wait_and_publish_feedback(self, goal_handle, joint_names, target_positions):
+    def _get_moveit2(self, arm: str):
+        """Return the MoveIt2 interface for the requested arm, building it once.
+
+        arm: '' -> single-arm config (group 'arm', unprefixed joints);
+             'left'/'right' -> bimanual group 'left_arm'/'right_arm'.
+        Returns None if arm is not recognized.
+        """
+        if arm not in ('', 'left', 'right'):
+            return None
+        if arm not in self._moveit2_by_arm:
+            prefix = f'{arm}_' if arm else ''
+            group = f'{arm}_arm' if arm else soa_robot.MOVE_GROUP_ARM
+            m = MoveIt2(
+                node=self,
+                joint_names=soa_robot.joint_names(prefix),
+                base_link_name=soa_robot.base_link_name(),
+                end_effector_name=soa_robot.end_effector_name(prefix),
+                group_name=group,
+                callback_group=self._cb_group,
+            )
+            m.max_velocity = self._max_velocity
+            m.max_acceleration = self._max_acceleration
+            m.num_planning_attempts = self._num_planning_attempts
+            m.allowed_planning_time = self._default_planning_time
+            self._moveit2_by_arm[arm] = m
+            # Give the joint_state subscription a moment to populate so the
+            # first plan has a valid start state.
+            for _ in range(30):
+                if m.joint_state is not None:
+                    break
+                time.sleep(0.1)
+            self.get_logger().info(
+                f"Built MoveIt2 interface for arm='{arm or 'single'}' (group '{group}')"
+            )
+        return self._moveit2_by_arm[arm]
+
+    def _wait_and_publish_feedback(self, moveit2, goal_handle, joint_names, target_positions):
         """Wait for MoveIt2 execution, publishing feedback each iteration."""
-        while self._moveit2.query_state() != MoveIt2State.IDLE:
-            self._publish_feedback(goal_handle, joint_names, target_positions)
+        while moveit2.query_state() != MoveIt2State.IDLE:
+            self._publish_feedback(moveit2, goal_handle, joint_names, target_positions)
             time.sleep(0.1)
         # Publish one final feedback with the settled joint error
-        self._publish_feedback(goal_handle, joint_names, target_positions)
-        return self._moveit2.motion_suceeded
+        self._publish_feedback(moveit2, goal_handle, joint_names, target_positions)
+        return moveit2.motion_suceeded
 
     def _execute_callback(self, goal_handle):
         self.get_logger().info('Received MoveToJointStates goal')
 
+        result = MoveToJointStates.Result()
+
+        # --- Resolve which arm to drive ---
+        arm = goal_handle.request.arm
+        moveit2 = self._get_moveit2(arm)
+        if moveit2 is None:
+            goal_handle.abort()
+            result.success = False
+            result.message = f"Unknown arm '{arm}'. Use 'left', 'right', or '' (single-arm)."
+            self.get_logger().warn(result.message)
+            return result
+
         joint_positions = list(goal_handle.request.joint_positions)
         joint_names = list(goal_handle.request.joint_names)
 
-        # Resolve default joint names
+        # Resolve default joint names (prefixed to match the selected arm)
         if not joint_names:
-            joint_names = soa_robot.joint_names()
-
-        result = MoveToJointStates.Result()
+            prefix = f'{arm}_' if arm else ''
+            joint_names = soa_robot.joint_names(prefix)
 
         # --- Validation: length ---
         if len(joint_positions) != len(joint_names):
@@ -120,15 +161,16 @@ class MoveToJointStatesServer(Node):
             self.get_logger().warn(result.message)
             return result
 
-        # --- Validation: joint limits ---
+        # --- Validation: joint limits (limits are keyed by unprefixed name) ---
         for name, pos in zip(joint_names, joint_positions):
-            if name not in _JOINT_LIMITS:
+            base_name = name[len(arm) + 1:] if arm and name.startswith(f'{arm}_') else name
+            if base_name not in _JOINT_LIMITS:
                 goal_handle.abort()
                 result.success = False
                 result.message = f'Unknown joint name: {name}'
                 self.get_logger().warn(result.message)
                 return result
-            lo, hi = _JOINT_LIMITS[name]
+            lo, hi = _JOINT_LIMITS[base_name]
             if not (lo <= pos <= hi):
                 goal_handle.abort()
                 result.success = False
@@ -139,21 +181,18 @@ class MoveToJointStatesServer(Node):
                 return result
 
         self.get_logger().info(
-            f'Target joints: {joint_names}, positions: {joint_positions}'
+            f"Target joints (arm='{arm or 'single'}'): {joint_names}, positions: {joint_positions}"
         )
 
         # --- Plan in joint space ---
-        planning_time = (
-            self.get_parameter('allowed_planning_time')
-            .get_parameter_value().double_value
-        )
-        self._moveit2.allowed_planning_time = planning_time
-        self._moveit2.clear_goal_constraints()
+        planning_time = self._default_planning_time
+        moveit2.allowed_planning_time = planning_time
+        moveit2.clear_goal_constraints()
 
-        future = self._moveit2.plan_async(
+        future = moveit2.plan_async(
             joint_positions=joint_positions,
             joint_names=joint_names,
-            start_joint_state=self._moveit2.joint_state,
+            start_joint_state=moveit2.joint_state,
         )
 
         if future is None:
@@ -166,7 +205,7 @@ class MoveToJointStatesServer(Node):
         while not future.done():
             time.sleep(0.1)
 
-        trajectory = self._moveit2.get_trajectory(future)
+        trajectory = moveit2.get_trajectory(future)
         if trajectory is None:
             goal_handle.abort()
             result.success = False
@@ -175,10 +214,10 @@ class MoveToJointStatesServer(Node):
             return result
 
         # --- Execute ---
-        self._moveit2.execute(trajectory)
-        success = self._wait_and_publish_feedback(goal_handle, joint_names, joint_positions)
+        moveit2.execute(trajectory)
+        success = self._wait_and_publish_feedback(moveit2, goal_handle, joint_names, joint_positions)
 
-        self._publish_feedback(goal_handle, joint_names, joint_positions)
+        self._publish_feedback(moveit2, goal_handle, joint_names, joint_positions)
 
         if success:
             goal_handle.succeed()
@@ -193,11 +232,11 @@ class MoveToJointStatesServer(Node):
 
         return result
 
-    def _publish_feedback(self, goal_handle, joint_names, target_positions):
+    def _publish_feedback(self, moveit2, goal_handle, joint_names, target_positions):
         """Publish max absolute joint error between current and target positions."""
         feedback = MoveToJointStates.Feedback()
         try:
-            js = self._moveit2.joint_state
+            js = moveit2.joint_state
             if js is not None and js.name:
                 name_to_pos = dict(zip(js.name, js.position))
                 errors = [

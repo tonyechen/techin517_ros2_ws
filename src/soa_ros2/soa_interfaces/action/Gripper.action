@@ -1,5 +1,6 @@
 # Goal: target gripper joint position (open ~1.7453, closed ~-0.1745)
 float64 target_position
+string arm                # which arm's gripper: 'left', 'right', or '' for the single-arm config
 ---
 # Result
 bool success

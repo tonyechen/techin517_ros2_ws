@@ -1,0 +1,80 @@
+robot_type: so_101
+
+# Bimanual (bi_soa) variant of so_101_grab_and_pour.yaml. The policy is the same
+# single-arm SO-101 grab_and_pour ACT model; only the ROS topics and joint names
+# are remapped to the RIGHT arm of the bi_soa bringup (global namespace,
+# right_-prefixed joints/controllers). The decode/encode converters strip the
+# right_ prefix for calibration-range lookup, so the same gix-follower4
+# calibration applies (it is the same physical arm).
+
+fps: 30
+max_duration_s: 30.0
+
+observations:
+  # Right arm-mounted camera -> matches training key observation.images.arm.
+  - key: observation.images.arm
+    topic: /right_follower/image_raw/compressed
+    type: sensor_msgs/msg/CompressedImage
+    image:
+      resize: [640, 480]
+    align: {strategy: hold, stamp: header}
+    qos: {reliability: best_effort, history: keep_last, depth: 10}
+
+  # Overhead RealSense -> matches training key observation.images.middle.
+  - key: observation.images.middle
+    topic: /static_camera/overhead_cam/color/image_raw/compressed
+    type: sensor_msgs/msg/CompressedImage
+    image:
+      resize: [640, 480]
+    align: {strategy: hold, stamp: header}
+    qos: {reliability: best_effort, history: keep_last, depth: 10}
+
+  # Joint states: 6 right-arm joints from the global /joint_states.
+  # decode_joint_state_norm strips the right_ prefix for range lookup and reads
+  # the prefixed name from JointState.name.
+  - key: observation.state
+    topic: /joint_states
+    type: sensor_msgs/msg/JointState
+    selector:
+      names:
+        - position.right_shoulder_pan
+        - position.right_shoulder_lift
+        - position.right_elbow_flex
+        - position.right_wrist_flex
+        - position.right_wrist_roll
+        - position.right_gripper
+    decoder: soa_bringup.lerobot_norm_converters:decode_joint_state_norm
+    align: {strategy: hold, stamp: header}
+    qos: {reliability: best_effort, history: keep_last, depth: 50}
+
+actions:
+  # First 5 elements of the action vector -> right arm forward command controller.
+  - key: action
+    publish:
+      topic: /right_arm_fwd_controller/commands
+      type: std_msgs/msg/Float64MultiArray
+      qos: {reliability: reliable, history: keep_last, depth: 10}
+    selector:
+      names:
+        - position.right_shoulder_pan
+        - position.right_shoulder_lift
+        - position.right_elbow_flex
+        - position.right_wrist_flex
+        - position.right_wrist_roll
+    encoder: soa_bringup.lerobot_norm_converters:encode_arm_fwd_norm
+    safety_behavior: hold
+
+  # Last element (6th) of the action vector -> right gripper forward controller.
+  - key: action
+    publish:
+      topic: /right_gripper_fwd_controller/commands
+      type: std_msgs/msg/Float64MultiArray
+      qos: {reliability: reliable, history: keep_last, depth: 10}
+    selector:
+      names:
+        - position.right_gripper
+    encoder: soa_bringup.lerobot_norm_converters:encode_gripper_fwd_norm
+    safety_behavior: hold
+
+recording:
+  storage: mcap

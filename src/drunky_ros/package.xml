@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>drunky_ros</name>
+  <version>0.0.0</version>
+  <description>Orchestrator: locate a drink, go to it, open the gripper, then hand
+    off to the Rosetta grab-and-pour policy. Ties together the SOA pose-estimation
+    and MoveIt stack with the LeRobot ACT policy on the right arm.</description>
+  <maintainer email="42076119+htchr@users.noreply.github.com">ubuntu</maintainer>
+  <license>Apache-2.0</license>
+
+  <!-- Orchestrator node runtime deps -->
+  <depend>rclpy</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>tf2_ros</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>soa_interfaces</depend>
+  <depend>rosetta_interfaces</depend>
+
+  <!-- Packages whose launch files / nodes the bringup includes -->
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>bi_soa_moveit_config</exec_depend>
+  <exec_depend>soa_functions</exec_depend>
+  <exec_depend>yolo_bringup</exec_depend>
+  <exec_depend>bottle_depth</exec_depend>
+  <exec_depend>rosetta</exec_depend>
+
+  <test_depend>ament_copyright</test_depend>
+  <test_depend>ament_flake8</test_depend>
+  <test_depend>ament_pep257</test_depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

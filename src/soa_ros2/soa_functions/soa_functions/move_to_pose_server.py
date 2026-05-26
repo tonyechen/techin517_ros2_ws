@@ -54,33 +54,27 @@ class MoveToPoseServer(Node):
         self._tf_buffer = tf2_ros.Buffer()
         self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self)
 
-        # Initialize MoveIt2 interface
-        self._moveit2 = MoveIt2(
-            node=self,
-            joint_names=soa_robot.joint_names(),
-            base_link_name=soa_robot.base_link_name(),
-            end_effector_name=soa_robot.end_effector_name(),
-            group_name=soa_robot.MOVE_GROUP_ARM,
-            callback_group=self._cb_group,
-        )
-
-        # Apply velocity/acceleration scaling
-        self._moveit2.max_velocity = (
+        # Cache motion/planning settings; applied to each per-arm MoveIt2
+        # interface as it is lazily built.
+        self._max_velocity = (
             self.get_parameter('max_velocity').get_parameter_value().double_value
         )
-        self._moveit2.max_acceleration = (
+        self._max_acceleration = (
             self.get_parameter('max_acceleration').get_parameter_value().double_value
         )
-
-        # Increase planning budget (pymoveit2 defaults: 0.5s / 5 attempts)
-        self._moveit2.num_planning_attempts = (
+        self._num_planning_attempts = (
             self.get_parameter('num_planning_attempts')
             .get_parameter_value().integer_value
         )
-        self._moveit2.allowed_planning_time = (
+        self._default_planning_time = (
             self.get_parameter('allowed_planning_time')
             .get_parameter_value().double_value
         )
+
+        # One MoveIt2 interface per arm, built on first use so we never
+        # construct a planning group the running move_group lacks.
+        # Keys: '' (single-arm), 'left', 'right'.
+        self._moveit2_by_arm = {}
 
         # Create action server
         self._action_server = ActionServer(
@@ -93,50 +87,83 @@ class MoveToPoseServer(Node):
 
         self.get_logger().info('MoveToPose action server ready')
 
-    def _wait_and_publish_feedback(self, goal_handle, target_position):
+    def _get_moveit2(self, arm: str):
+        """Return the MoveIt2 interface for the requested arm, building it once.
+
+        arm: '' -> single-arm config (group 'arm', unprefixed joints);
+             'left'/'right' -> bimanual group 'left_arm'/'right_arm'.
+        Returns None if arm is not recognized.
+        """
+        if arm not in ('', 'left', 'right'):
+            return None
+        if arm not in self._moveit2_by_arm:
+            prefix = f'{arm}_' if arm else ''
+            group = f'{arm}_arm' if arm else soa_robot.MOVE_GROUP_ARM
+            m = MoveIt2(
+                node=self,
+                joint_names=soa_robot.joint_names(prefix),
+                base_link_name=soa_robot.base_link_name(),
+                end_effector_name=soa_robot.end_effector_name(prefix),
+                group_name=group,
+                callback_group=self._cb_group,
+            )
+            m.max_velocity = self._max_velocity
+            m.max_acceleration = self._max_acceleration
+            m.num_planning_attempts = self._num_planning_attempts
+            m.allowed_planning_time = self._default_planning_time
+            self._moveit2_by_arm[arm] = m
+            # Give the joint_state subscription a moment to populate so the
+            # first plan has a valid start state.
+            for _ in range(30):
+                if m.joint_state is not None:
+                    break
+                time.sleep(0.1)
+            self.get_logger().info(
+                f"Built MoveIt2 interface for arm='{arm or 'single'}' (group '{group}')"
+            )
+        return self._moveit2_by_arm[arm]
+
+    def _wait_and_publish_feedback(self, moveit2, goal_handle, target_position):
         """Wait for MoveIt2 execution, publishing feedback each iteration."""
-        while self._moveit2.query_state() != MoveIt2State.IDLE:
-            self._publish_feedback(goal_handle, target_position)
+        while moveit2.query_state() != MoveIt2State.IDLE:
+            self._publish_feedback(moveit2, goal_handle, target_position)
             time.sleep(0.1)
         # One final feedback at rest
-        self._publish_feedback(goal_handle, target_position)
-        return self._moveit2.motion_suceeded
+        self._publish_feedback(moveit2, goal_handle, target_position)
+        return moveit2.motion_suceeded
 
-    def _plan_and_execute(self, goal_handle, position, quat_xyzw=None,
+    def _plan_and_execute(self, moveit2, goal_handle, position, quat_xyzw=None,
                           tol_pos=0.01, tol_orient=0.1,
                           planning_time=None) -> bool:
         """Plan and execute a single motion attempt. Returns True on success."""
-        base_time = (
-            self.get_parameter('allowed_planning_time')
-            .get_parameter_value().double_value
-        )
-        self._moveit2.allowed_planning_time = (
+        base_time = self._default_planning_time
+        moveit2.allowed_planning_time = (
             planning_time if planning_time is not None else base_time
         )
-        self._moveit2.clear_goal_constraints()
+        moveit2.clear_goal_constraints()
 
         kwargs = dict(
             position=position,
             tolerance_position=tol_pos,
-            start_joint_state=self._moveit2.joint_state,
+            start_joint_state=moveit2.joint_state,
         )
         if quat_xyzw is not None:
             kwargs['quat_xyzw'] = quat_xyzw
             kwargs['tolerance_orientation'] = tol_orient
 
-        future = self._moveit2.plan_async(**kwargs)
+        future = moveit2.plan_async(**kwargs)
         if future is None:
             return False
 
         while not future.done():
             time.sleep(0.1)
 
-        trajectory = self._moveit2.get_trajectory(future)
+        trajectory = moveit2.get_trajectory(future)
         if trajectory is None:
             return False
 
-        self._moveit2.execute(trajectory)
-        return self._wait_and_publish_feedback(goal_handle, position)
+        moveit2.execute(trajectory)
+        return self._wait_and_publish_feedback(moveit2, goal_handle, position)
 
     def _execute_callback(self, goal_handle):
         self.get_logger().info('Received MoveToPose goal')
@@ -163,6 +190,17 @@ class MoveToPoseServer(Node):
         )
 
         result = MoveToPose.Result()
+
+        # --- Resolve which arm to drive ---
+        arm = goal_handle.request.arm
+        moveit2 = self._get_moveit2(arm)
+        if moveit2 is None:
+            goal_handle.abort()
+            result.success = False
+            result.message = f"Unknown arm '{arm}'. Use 'left', 'right', or '' (single-arm)."
+            self.get_logger().warn(result.message)
+            return result
+        self.get_logger().info(f"Planning for arm='{arm or 'single'}'")
 
         # --- Extract target pose from goal ---
         target_pose = goal_handle.request.target_pose
@@ -249,6 +287,7 @@ class MoveToPoseServer(Node):
                 plan_time) in enumerate(attempts):
             self.get_logger().info(label)
             success = self._plan_and_execute(
+                moveit2,
                 goal_handle,
                 position,
                 quat_xyzw=quaternion,
@@ -272,16 +311,16 @@ class MoveToPoseServer(Node):
         self.get_logger().error(result.message)
         return result
 
-    def _publish_feedback(self, goal_handle, target_position):
+    def _publish_feedback(self, moveit2, goal_handle, target_position):
         """Publish distance feedback from current EE pose to target."""
         feedback = MoveToPose.Feedback()
         try:
             # Use compute_fk_async() to avoid rclpy.spin_once() in compute_fk()
-            fk_future = self._moveit2.compute_fk_async()
+            fk_future = moveit2.compute_fk_async()
             if fk_future is not None:
                 while not fk_future.done():
                     time.sleep(0.1)
-                fk_result = self._moveit2.get_compute_fk_result(fk_future)
+                fk_result = moveit2.get_compute_fk_result(fk_future)
             else:
                 fk_result = None
 

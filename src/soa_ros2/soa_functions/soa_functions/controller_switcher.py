@@ -33,22 +33,32 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 
 from builtin_interfaces.msg import Duration
-# TODO: import SwitchController from controller_manager_msgs.srv
-# aliasing it as CmSwitchController to avoid colliding with the
-# soa_interfaces.srv.SwitchController already imported below
+# controller_manager's own SwitchController (aliased to avoid colliding with
+# soa_interfaces.srv.SwitchController, our public service interface).
+from controller_manager_msgs.srv import SwitchController as CmSwitchController
 from soa_interfaces.srv import SwitchController
 from std_msgs.msg import String
 
 
 class ControllerSwitcherNode(Node):
-    JTC = ['arm_controller', 'gripper_controller']
-    FCC = ['arm_fwd_controller', 'gripper_fwd_controller']
-    VALID = {'jtc': JTC, 'forward': FCC}
-
     def __init__(self):
         super().__init__('controller_switcher')
         self.declare_parameter('initial_mode', 'forward')
+        # Arm prefix for the controller names: '' (single-arm), 'left', 'right'.
+        # Bimanual controllers are named e.g. right_arm_controller /
+        # right_arm_fwd_controller.
+        self.declare_parameter('arm', '')
         self._mode = self.get_parameter('initial_mode').value
+
+        arm = self.get_parameter('arm').get_parameter_value().string_value
+        prefix = f'{arm}_' if arm else ''
+        self.JTC = [f'{prefix}arm_controller', f'{prefix}gripper_controller']
+        self.FCC = [f'{prefix}arm_fwd_controller', f'{prefix}gripper_fwd_controller']
+        self.VALID = {'jtc': self.JTC, 'forward': self.FCC}
+        self.get_logger().info(
+            f"controller_switcher arm='{arm or 'single'}': "
+            f"jtc={self.JTC}, forward={self.FCC}"
+        )
 
         # ReentrantCallbackGroup allows the service callback to await a client
         # future while the executor's second thread processes the response
@@ -58,16 +68,16 @@ class ControllerSwitcherNode(Node):
         self._mode_pub = self.create_publisher(String, '~/current_controller', qos)
 
         self._cm_client = self.create_client(
-            # TODO: create a client for the controller manager controller switcher service
-            # make sure to use the correct namespace for the controller manager service
+            CmSwitchController,
+            'controller_manager/switch_controller',
+            callback_group=self._cb_group,
         )
 
         self.create_service(
-            # TODO: create the ~/switch_controller service using SwitchController (soa_interfaces)
-            # wiring it to _handle_switch with the reentrant callback group
-            # note: ~ expands to the node's full name
-            # e.g. /follower/controller_switcher/switch_controller
-            # you can verify with ros2 service list after launching the node
+            SwitchController,
+            '~/switch_controller',
+            self._handle_switch,
+            callback_group=self._cb_group,
         )
         self._publish_mode()
         self.get_logger().info(f'Controller switcher ready. Current mode: {self._mode}')
@@ -120,8 +130,7 @@ class ControllerSwitcherNode(Node):
             result[0] = future
             event.set()
 
-        future = # TODO: use the controller manager client to switch controllers
-                 # use call_async to not block this thread
+        future = self._cm_client.call_async(req)
         future.add_done_callback(_done)
 
         if not event.wait(timeout=10.0):
