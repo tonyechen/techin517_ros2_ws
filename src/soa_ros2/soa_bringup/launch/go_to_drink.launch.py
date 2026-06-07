@@ -90,6 +90,20 @@ def generate_launch_description():
         output='screen',
     )
 
+    move_to_joint_states_server = Node(
+        package='soa_functions',
+        executable='move_to_joint_states_server',
+        name='move_to_joint_states_server',
+        output='screen',
+    )
+
+    gripper_server = Node(
+        package='soa_functions',
+        executable='gripper_server',
+        name='gripper_server',
+        output='screen',
+    )
+
     pose_estimation_server = Node(
         package='soa_functions',
         executable='pose_estimation_server',
@@ -129,5 +143,7 @@ def generate_launch_description():
         yolo_detection,
         bottle_depth_node,
         move_to_pose_server,
+        move_to_joint_states_server,
+        gripper_server,
         pose_estimation_server,
     ])

@@ -16,18 +16,23 @@
 #   usb_port_id:   USB port ID for stable identification (e.g., "2-1")
 
 cameras:
+  # Both wrist cams are identical "GENERAL WEBCAM" units that share the same USB
+  # serial, so /dev/v4l/by-id/ collides and cannot distinguish them. /dev/videoN
+  # also shuffles on every replug/reboot. We therefore pin each cam by its
+  # physical USB port via /dev/v4l/by-path/ — stable as long as each camera stays
+  # plugged into the same port. Re-derive with: ls -l /dev/v4l/by-path/
   - name: wrist_cam_left
     camera_type: usb_camera
     param_path: soa_usb_cam.yaml
     attached_to: left_follower
-    video_device: /dev/video0
+    video_device: /dev/v4l/by-path/pci-0000:0d:00.0-usb-0:1:1.0-video-index0
     frame_id: follower_left_gripper_frame_link
 
   - name: wrist_cam_right
     camera_type: usb_camera
     param_path: soa_usb_cam.yaml
     attached_to: right_follower
-    video_device: /dev/video2
+    video_device: /dev/v4l/by-path/pci-0000:0c:00.4-usb-0:1:1.0-video-index0
     frame_id: follower_right_gripper_frame_link
 
   - name: overhead_cam

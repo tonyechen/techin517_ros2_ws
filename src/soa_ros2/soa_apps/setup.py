@@ -1,3 +1,6 @@
+import os
+from glob import glob
+
 from setuptools import find_packages, setup
 
 package_name = 'soa_apps'
@@ -10,6 +13,11 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
+        # Web bartender UI assets (served by bartender_web).
+        (os.path.join('share', package_name, 'web'),
+            glob('web/*.html') + glob('web/*.jsx')),
+        (os.path.join('share', package_name, 'web', 'illustrations'),
+            glob('web/illustrations/*.png')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -26,6 +34,8 @@ setup(
         'console_scripts': [
             'go_to_joint_states = soa_apps.go_to_joint_states:main',
             'go_to_drink = soa_apps.go_to_drink:main',
+            'bartender_ui = soa_apps.bartender_ui:main',
+            'bartender_web = soa_apps.bartender_web:main',
         ],
     },
 )

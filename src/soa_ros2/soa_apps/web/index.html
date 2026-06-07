@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cocktail Robot — Control</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..700&family=EB+Garamond:ital,wght@0,400..600;1,400..500&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --paper:#f5ecdc;
+    --paper-2:#f0e6d3;
+    --ink:#211f1a;
+    --ink-soft:#3a352c;
+    --tan:#a9825b;          /* numbers / accent */
+    --tan-deep:#8a6440;
+    --line:#23211c;
+    --sage:#6f8a5f;         /* mixer / connected */
+    --terra:#b15a40;        /* offline */
+    --shadow:rgba(40,30,15,.12);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:#cdbfa4;
+    color:var(--ink);
+    font-family:"EB Garamond",Georgia,serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  #root{min-height:100vh;}
+
+  /* ---------- frame ---------- */
+  .frame{
+    height:100vh;
+    padding:26px;
+    overflow:hidden;
+    background:
+      radial-gradient(120% 120% at 50% 0%, #d6c8ac 0%, #c5b596 100%);
+  }
+  .frame-inner{
+    max-width:1500px;margin:0 auto;
+    height:100%;
+    display:flex;flex-direction:column;
+    background:var(--paper);
+    border:1.5px solid var(--line);
+    border-radius:16px;
+    box-shadow:0 18px 48px var(--shadow);
+  }
+  .sheet{
+    border:1px solid var(--line);
+    border-radius:11px;
+    margin:7px;
+    flex:1;min-height:0;
+    display:flex;flex-direction:column;
+    overflow:hidden;
+    padding:30px 40px 18px;
+    background:
+      linear-gradient(0deg, rgba(0,0,0,0.012), rgba(0,0,0,0.012)),
+      var(--paper);
+    position:relative;
+  }
+
+  /* ---------- masthead ---------- */
+  .masthead{text-align:center;margin-bottom:14px;flex:none;}
+  .title{
+    font-family:"Bodoni Moda",serif;
+    font-weight:800;
+    font-size:clamp(34px,4.6vw,62px);
+    letter-spacing:.035em;
+    margin:2px 0 0;
+    line-height:1.02;
+    color:var(--ink);
+    text-wrap:balance;
+  }
+
+  /* ---------- layout grid ---------- */
+  .grid{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 320px;
+    gap:40px;
+    align-items:stretch;
+    margin-top:6px;
+    flex:1;min-height:0;
+  }
+  /* left column scrolls; right column stays fixed */
+  .menu-col{
+    overflow-y:auto;min-height:0;
+    padding-right:18px;padding-bottom:6px;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(138,100,64,.4) transparent;
+  }
+  .menu-col::-webkit-scrollbar{width:8px;}
+  .menu-col::-webkit-scrollbar-thumb{background:rgba(138,100,64,.35);border-radius:4px;}
+  .menu-col::-webkit-scrollbar-track{background:transparent;}
+
+  /* ---------- spirit groups ---------- */
+  .spirit-group{margin-bottom:24px;}
+  .spirit-label,.panel-label{
+    display:flex;align-items:center;gap:16px;justify-content:center;margin:6px 0 14px;
+  }
+  .spirit-label h3,.panel-label h3{
+    font-family:"Bodoni Moda",serif;
+    font-weight:600;
+    font-size:15px;letter-spacing:.34em;
+    color:var(--tan-deep);margin:0;padding-left:.34em;
+  }
+  .sline{flex:1;height:1px;background:rgba(35,33,28,.45);max-width:120px;}
+  .panel-label .sline{max-width:60px;}
+
+  .drink-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
+  .drink-row-single{grid-template-columns:minmax(0,1fr);}
+
+  /* ---------- cocktail card ---------- */
+  .card{
+    text-align:left;
+    background:transparent;
+    border:1px solid rgba(35,33,28,.18);
+    border-radius:14px;
+    padding:15px 17px 14px;
+    cursor:pointer;
+    font-family:inherit;
+    color:var(--ink);
+    transition:background .18s ease, border-color .18s ease, transform .12s ease, box-shadow .18s ease;
+    display:flex;flex-direction:column;gap:7px;min-width:0;
+  }
+  .card:hover:not(:disabled){
+    background:rgba(169,130,91,.10);
+    border-color:var(--tan);
+    box-shadow:0 6px 18px rgba(120,85,40,.13);
+    transform:translateY(-2px);
+  }
+  .card:active:not(:disabled){transform:translateY(0);}
+  .card:disabled{cursor:default;opacity:.55;}
+  .card-head{display:flex;align-items:center;gap:12px;}
+  .card-no{
+    font-family:"Bodoni Moda",serif;font-weight:500;
+    color:var(--tan);font-size:18px;letter-spacing:.04em;min-width:24px;
+  }
+  .card-name{
+    font-family:"Bodoni Moda",serif;font-weight:700;
+    font-size:18px;letter-spacing:.04em;text-transform:uppercase;
+    flex:1;line-height:1.08;
+  }
+  .card-illo{display:flex;align-items:center;justify-content:center;flex:none;}
+  .illo{object-fit:contain;}
+  .illo-ph{
+    background:
+      repeating-linear-gradient(45deg,rgba(138,100,64,.14) 0 5px,transparent 5px 10px);
+    border:1px dashed rgba(138,100,64,.5);
+    display:flex;align-items:center;justify-content:center;
+    border-radius:3px;
+  }
+  .illo-ph span{
+    font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:7px;color:var(--tan-deep);text-transform:lowercase;
+    text-align:center;line-height:1;padding:2px;
+  }
+  .card-desc{
+    font-style:italic;font-size:14px;line-height:1.4;
+    color:var(--ink-soft);margin:0;text-wrap:pretty;
+  }
+  .card-recipe{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:1px;}
+  .chip{
+    font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:10px;letter-spacing:.04em;text-transform:lowercase;
+    color:var(--tan-deep);
+    background:rgba(169,130,91,.12);
+    border:1px solid rgba(169,130,91,.3);
+    border-radius:6px;padding:2px 8px;
+  }
+  .plus{color:var(--tan);font-size:12px;}
+
+  /* ---------- off-menu (secret) card ---------- */
+  .spirit-label-secret h3{color:#9a6b86;}
+  .card-secret{
+    background:linear-gradient(0deg, rgba(80,40,70,.06), rgba(80,40,70,.06)), #1c1813;
+    border-color:#3a2f3a;
+  }
+  .card-secret .card-no{color:#c79a5e;}
+  .card-secret .card-name{color:#efe2cf;}
+  .card-secret .card-desc{color:#b7a98f;}
+  .card-secret .card-illo{
+    border-radius:50%;
+    background:radial-gradient(circle, rgba(239,226,207,.16) 40%, transparent 70%);
+  }
+  .card-secret:hover:not(:disabled){
+    background:#221b21;
+    border-color:#9a6b86;
+    box-shadow:0 6px 20px rgba(40,20,40,.35);
+  }
+
+  /* ---------- sidebar panels ---------- */
+  .side-col{display:flex;flex-direction:column;gap:20px;min-height:0;}
+  .side-col .statusbar{margin-top:auto;}
+  .panel-block{display:flex;flex-direction:column;}
+  .panel{
+    border:1px solid rgba(35,33,28,.2);
+    background:rgba(255,251,242,.4);
+    padding:15px 17px 17px;
+    border-radius:14px;
+  }
+  .panel-block .panel-label{margin:6px 0 14px;}
+
+  /* cameras */
+  .cam-list{display:flex;flex-direction:column;gap:9px;}
+  .cam-row{display:flex;align-items:center;gap:11px;}
+  .dot{width:11px;height:11px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(0,0,0,.05);}
+  .dot-on{background:var(--sage);box-shadow:0 0 0 3px rgba(111,138,95,.22);}
+  .dot-off{background:var(--terra);box-shadow:0 0 0 3px rgba(177,90,64,.2);}
+  .dot-check{background:var(--tan);animation:pulse 1s infinite ease-in-out;}
+  @keyframes pulse{0%,100%{opacity:.35;}50%{opacity:1;}}
+  .cam-label{flex:1;font-size:15px;color:var(--ink-soft);}
+  .cam-refresh{
+    font-family:"EB Garamond",serif;font-size:12.5px;
+    color:var(--tan-deep);background:transparent;
+    border:1px solid rgba(138,100,64,.45);
+    border-radius:8px;padding:3px 12px;cursor:pointer;
+    letter-spacing:.04em;transition:all .15s ease;min-width:62px;
+  }
+  .cam-refresh:hover{background:rgba(169,130,91,.16);border-color:var(--tan);}
+
+  /* pour single */
+  .liquid-sub{
+    font-family:"SF Mono",ui-monospace,monospace;font-size:9.5px;
+    text-transform:uppercase;letter-spacing:.18em;color:var(--tan-deep);
+    margin:12px 0 7px;
+  }
+  .liquid-sub:first-of-type{margin-top:4px;}
+  .liquid-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .liquid{
+    font-family:"Bodoni Moda",serif;font-weight:600;
+    font-size:13px;letter-spacing:.05em;text-transform:capitalize;
+    padding:9px 6px;cursor:pointer;border-radius:10px;
+    transition:all .15s ease;
+  }
+  .liquid-spirit{
+    background:rgba(169,130,91,.14);
+    border:1px solid rgba(138,100,64,.5);
+    color:var(--tan-deep);
+  }
+  .liquid-spirit:hover:not(:disabled){background:rgba(169,130,91,.28);}
+  .liquid-mixer{
+    background:rgba(111,138,95,.14);
+    border:1px solid rgba(111,138,95,.5);
+    color:#4d6440;
+  }
+  .liquid-mixer:hover:not(:disabled){background:rgba(111,138,95,.26);}
+  .liquid:disabled{opacity:.5;cursor:default;}
+
+  /* status */
+  .statusbar{
+    display:flex;align-items:center;gap:11px;
+    border:1px solid var(--line);
+    background:var(--paper-2);
+    padding:12px 16px;border-radius:12px;
+  }
+  .status-dot{width:9px;height:9px;border-radius:50%;background:var(--sage);box-shadow:0 0 0 3px rgba(111,138,95,.22);}
+  .statusbar-busy .status-dot{background:var(--tan);animation:pulse 1s infinite ease-in-out;}
+  .status-text{
+    font-family:"SF Mono",ui-monospace,monospace;font-size:12px;
+    letter-spacing:.05em;color:var(--ink-soft);
+  }
+
+  /* ---------- mixing overlay ---------- */
+  .overlay{
+    position:fixed;inset:0;z-index:50;
+    display:flex;align-items:center;justify-content:center;
+    background:rgba(28,24,17,.55);
+    backdrop-filter:blur(3px);
+    animation:fade .3s ease;
+  }
+  @keyframes fade{from{opacity:0;}to{opacity:1;}}
+  .overlay-card{
+    background:var(--paper);
+    border:1.5px solid var(--line);
+    border-radius:16px;
+    box-shadow:0 30px 70px rgba(0,0,0,.4);
+    width:min(440px,90vw);
+    padding:36px 40px 32px;text-align:center;
+    position:relative;
+  }
+  .overlay-card::before{
+    content:"";position:absolute;inset:6px;border:1px solid var(--line);border-radius:11px;pointer-events:none;
+  }
+  .overlay-illo{display:flex;justify-content:center;margin-bottom:8px;min-height:120px;align-items:center;}
+  .overlay-illo .illo{animation:bob 2.4s ease-in-out infinite;}
+  @keyframes bob{0%,100%{transform:translateY(0) rotate(-1deg);}50%{transform:translateY(-7px) rotate(1deg);}}
+  .overlay-kicker{font-family:"Bodoni Moda",serif;color:var(--tan);font-size:18px;letter-spacing:.06em;}
+  .overlay-title{
+    font-family:"Bodoni Moda",serif;font-weight:700;text-transform:uppercase;
+    letter-spacing:.06em;font-size:26px;margin:2px 0 14px;color:var(--ink);
+  }
+  .overlay-status{
+    font-style:italic;font-size:17px;color:var(--ink-soft);
+    min-height:24px;margin-bottom:16px;
+  }
+  .bar{height:3px;background:rgba(35,33,28,.16);border-radius:3px;overflow:hidden;margin:0 8px 18px;}
+  .bar-fill{height:100%;background:var(--tan);transition:width .6s ease;}
+
+  /* four-phase robot status tracker */
+  .phases{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;position:relative;}
+  .phase{display:flex;flex-direction:column;align-items:center;gap:7px;position:relative;}
+  .phase::before{
+    content:"";position:absolute;top:6px;left:-50%;width:100%;height:1px;
+    background:rgba(35,33,28,.2);z-index:0;
+  }
+  .phase:first-child::before{display:none;}
+  .phase-dot{
+    width:13px;height:13px;border-radius:50%;z-index:1;
+    background:var(--paper);border:1.5px solid rgba(35,33,28,.3);
+    transition:all .3s ease;
+  }
+  .phase-name{
+    font-family:"SF Mono",ui-monospace,monospace;font-size:10px;
+    letter-spacing:.1em;text-transform:uppercase;color:rgba(35,33,28,.4);
+    transition:color .3s ease;
+  }
+  .phase-active .phase-dot{
+    border-color:var(--tan);background:var(--tan);
+    box-shadow:0 0 0 4px rgba(169,130,91,.22);
+    animation:pulse 1s infinite ease-in-out;
+  }
+  .phase-active .phase-name{color:var(--tan-deep);}
+  .phase-done .phase-dot{border-color:var(--sage);background:var(--sage);}
+  .phase-done .phase-name{color:var(--ink-soft);}
+
+  .overlay-bix{background:rgba(14,11,8,.82);}
+  .overlay-bix .overlay-card{background:#15120d;border-color:#3a3024;color:#e8dcc4;}
+  .overlay-bix .overlay-card::before{border-color:#3a3024;}
+  .overlay-bix .overlay-title{color:#e8dcc4;}
+  .overlay-bix .overlay-kicker{color:#c79a5e;}
+  .overlay-bix .overlay-status{color:#c2b394;}
+  .overlay-bix .bar{background:rgba(255,255,255,.1);}
+  .overlay-bix .bar-fill{background:#c79a5e;}
+  .overlay-bix .phase::before{background:rgba(255,255,255,.14);}
+  .overlay-bix .phase-dot{background:#15120d;border-color:rgba(231,220,196,.35);}
+  .overlay-bix .phase-name{color:rgba(231,220,196,.45);}
+  .overlay-bix .phase-active .phase-dot{border-color:#c79a5e;background:#c79a5e;box-shadow:0 0 0 4px rgba(199,154,94,.25);}
+  .overlay-bix .phase-active .phase-name{color:#d9b683;}
+  .overlay-bix .phase-done .phase-dot{border-color:#9a6b86;background:#9a6b86;}
+  .overlay-bix .phase-done .phase-name{color:rgba(231,220,196,.7);}
+
+  @media (max-width:1040px){
+    .frame{height:auto;min-height:100vh;overflow:visible;}
+    .frame-inner{display:block;height:auto;}
+    .sheet{display:block;overflow:visible;min-height:0;padding:30px 32px 26px;}
+    .grid{display:grid;grid-template-columns:1fr;align-items:start;flex:none;min-height:0;}
+    .menu-col{overflow:visible;height:auto;padding-right:0;}
+    .side-col{height:auto;}
+    .side-col .statusbar{margin-top:0;}
+    .drink-row{grid-template-columns:minmax(0,1fr);}
+  }
+</style>
+</head>
+<body>
+  <div id="root"></div>
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+  <script type="text/babel" src="app.jsx"></script>
+<!-- ROS bridge: orders out via POST /order, phases + camera status in via SSE /events -->
+<script>
+(function () {
+  // robot -> UI : phase tracker + camera lights
+  function connect() {
+    var es = new EventSource('/events');
+    es.onmessage = function (ev) {
+      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.type === 'phase' && window.GLERobot) window.GLERobot.setPhase(m.phase);
+      else if (m.type === 'finish' && window.GLERobot) window.GLERobot.finish();
+      else if (m.type === 'cameras' && window.GLECameras) window.GLECameras.setAll(m.cameras);
+    };
+    es.onerror = function () { es.close(); setTimeout(connect, 1500); };
+  }
+  connect();
+  // UI -> robot : an order was placed
+  window.addEventListener('gle:order', function (e) {
+    fetch('/order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(e.detail),
+    }).catch(function () {});
+  });
+})();
+</script>
+
+</body>
+</html>

@@ -46,6 +46,10 @@ class MoveToPoseServer(Node):
         self.declare_parameter('num_planning_attempts', 5)
         self.declare_parameter('allowed_planning_time', 3.0)
         self.declare_parameter('max_reach', 0.6)
+        # Minimum fraction of a Cartesian straight-line path that must be
+        # solvable for the move to be accepted (0.0-1.0). 5-DOF arms may not
+        # complete 100%; lower this if straight-line inserts get rejected.
+        self.declare_parameter('cartesian_fraction_threshold', 0.5)
 
         # Callback group for pymoveit2 (must be reentrant)
         self._cb_group = ReentrantCallbackGroup()
@@ -68,6 +72,10 @@ class MoveToPoseServer(Node):
         )
         self._default_planning_time = (
             self.get_parameter('allowed_planning_time')
+            .get_parameter_value().double_value
+        )
+        self._cartesian_fraction_threshold = (
+            self.get_parameter('cartesian_fraction_threshold')
             .get_parameter_value().double_value
         )
 
@@ -134,8 +142,13 @@ class MoveToPoseServer(Node):
 
     def _plan_and_execute(self, moveit2, goal_handle, position, quat_xyzw=None,
                           tol_pos=0.01, tol_orient=0.1,
-                          planning_time=None) -> bool:
-        """Plan and execute a single motion attempt. Returns True on success."""
+                          planning_time=None, cartesian=False) -> bool:
+        """Plan and execute a single motion attempt. Returns True on success.
+
+        When `cartesian` is True, plan a straight-line Cartesian path to the
+        target pose (holds the end-effector on a line, so a same-Z/same-
+        orientation target produces a purely horizontal move with no dip).
+        """
         base_time = self._default_planning_time
         moveit2.allowed_planning_time = (
             planning_time if planning_time is not None else base_time
@@ -150,6 +163,8 @@ class MoveToPoseServer(Node):
         if quat_xyzw is not None:
             kwargs['quat_xyzw'] = quat_xyzw
             kwargs['tolerance_orientation'] = tol_orient
+        if cartesian:
+            kwargs['cartesian'] = True
 
         future = moveit2.plan_async(**kwargs)
         if future is None:
@@ -158,7 +173,13 @@ class MoveToPoseServer(Node):
         while not future.done():
             time.sleep(0.1)
 
-        trajectory = moveit2.get_trajectory(future)
+        trajectory = moveit2.get_trajectory(
+            future,
+            cartesian=cartesian,
+            cartesian_fraction_threshold=(
+                self._cartesian_fraction_threshold if cartesian else 0.0
+            ),
+        )
         if trajectory is None:
             return False
 
@@ -260,21 +281,34 @@ class MoveToPoseServer(Node):
             self.get_logger().warn(result.message)
             return result
 
-        attempts = [
-            # (label, quat_xyzw, tol_pos, tol_orient, planning_time)
-            ('Attempt 1: full pose (tight)',
-             quat_xyzw, tol_pos, tol_orient, planning_time),
-            ('Attempt 2: full pose (relaxed orientation)',
-             quat_xyzw, tol_pos, tol_orient_relaxed, planning_time),
-            ('Attempt 3: position-only',
-             None, tol_pos * 2, None, planning_time + 2.0),
-        ]
+        cartesian = goal_handle.request.cartesian
 
-        success_messages = [
-            'Reached target: full pose (tight)',
-            'Reached target: full pose (relaxed orientation)',
-            'Reached target: position-only IK (orientation ignored)',
-        ]
+        if cartesian:
+            # Straight-line move: one attempt, orientation held. No position-only
+            # fallback (that would abandon the straight path and could dip).
+            attempts = [
+                ('Cartesian straight-line (full pose)',
+                 quat_xyzw, tol_pos, tol_orient, planning_time),
+            ]
+            success_messages = [
+                'Reached target: cartesian straight-line',
+            ]
+        else:
+            attempts = [
+                # (label, quat_xyzw, tol_pos, tol_orient, planning_time)
+                ('Attempt 1: full pose (tight)',
+                 quat_xyzw, tol_pos, tol_orient, planning_time),
+                ('Attempt 2: full pose (relaxed orientation)',
+                 quat_xyzw, tol_pos, tol_orient_relaxed, planning_time),
+                ('Attempt 3: position-only',
+                 None, tol_pos * 2, None, planning_time + 2.0),
+            ]
+
+            success_messages = [
+                'Reached target: full pose (tight)',
+                'Reached target: full pose (relaxed orientation)',
+                'Reached target: position-only IK (orientation ignored)',
+            ]
 
         self.get_logger().info(
             f'Target position: {position}, orientation: {quat_xyzw}'
@@ -294,6 +328,7 @@ class MoveToPoseServer(Node):
                 tol_pos=tolerance_position,
                 tol_orient=tolerance_orientation if tolerance_orientation is not None else tol_orient,
                 planning_time=plan_time,
+                cartesian=cartesian,
             )
             if success:
                 goal_handle.succeed()

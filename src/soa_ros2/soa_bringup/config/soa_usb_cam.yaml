@@ -8,7 +8,10 @@
   ros__parameters:
     framerate: 30.0
     io_method: "mmap"
-    pixel_format: "mjpeg2rgb"
+    # The GENERAL WEBCAM wrist cams SEGFAULT this usb_cam build's MJPEG decode
+    # path ("mjpeg2rgb") the instant frame grabbing starts. They support raw
+    # YUYV 4:2:2 at 640x480 30Hz, so decode that to RGB instead — stable ~27 Hz.
+    pixel_format: "yuyv2rgb"
     av_device_format: "YUV422P"
     image_width: 640
     image_height: 480

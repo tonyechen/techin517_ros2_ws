@@ -69,7 +69,14 @@ def _build_camera_nodes(context, *args, **kwargs):
             if 'frame_id' in cam:
                 overrides['frame_id'] = cam['frame_id']
             if 'video_device' in cam:
-                overrides['video_device'] = cam['video_device']
+                # usb_cam cannot follow symlinks: it reads the (relative) link
+                # target and naively prepends '/dev/', e.g. a /dev/v4l/by-path/*
+                # link -> '../../video6' becomes the bogus '/dev/../../video6'
+                # and the node aborts. The config uses by-path links because the
+                # two identical wrist webcams share a USB serial (by-id collides)
+                # and /dev/videoN reshuffles on replug. Canonicalize to the real
+                # /dev/videoN here, at launch, so it tracks the current shuffle.
+                overrides['video_device'] = os.path.realpath(cam['video_device'])
         elif cam_type == 'realsense2_camera':
             overrides['camera_namespace'] = namespace
             if 'serial_no' in cam:
